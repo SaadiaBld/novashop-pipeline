@@ -1,10 +1,10 @@
 # script de chargement des données dans la bdd postgres OLTP
-# integre les verifications de contraintes d'intégrité référentielle et d'unicité
-import psycopg2
-import pandas as pd
+
 import datetime
-import dotenv
 import os
+import dotenv
+import pandas as pd
+import psycopg2
 
 # Charger les variables d'environnement depuis le fichier .env
 dotenv.load_dotenv()
@@ -22,24 +22,25 @@ with open('sql/oltp/init_table.sql', 'r') as f:
     cur.execute(sql)
     conn.commit()
 
+
 # creer un fichier repertoriant les lignes rejectées avec les erreurs d'intégrité
-if not os.path.exists('data/rejects'):
-    os.makedirs('data/rejects')
-    #verifier l'existance du fichier de rejet et le créer s'il n'existe pas
 if not os.path.exists('data/rejects/categories.csv'):
-    f = open('data/rejects/categories.csv', 'x')
-    #champs du csv de rejet
-    with open('data/rejects/categories.csv', 'w') as f:
-        f.write('categorie_id,libelle,updated_at,error_message\n')
+    os.makedirs('data/rejects')
+
+    with open('data/rejects/categories.csv', 'w', encoding='utf-8') as f:
+            f.write('categorie_id,libelle,updated_at,motif_rejet\n')
 
 #charger les csv du lot 
 df = pd.read_csv('data/lot1/categories.csv')
 
+# creer un df qui regroupe les lignes rejectees
+rejectdf = pd.DataFrame(columns=['categorie_id', 'libelle', 'updated_at', 'motif_rejet'])
+
+     
 def clean_data(df):
     # Supprimer les doublons
     duplicates = df.duplicated(subset=['categorie_id'])
     if duplicates.any():
-        print(f"Doublons trouvés pour les catégories : {df[duplicates]}")
         with open('data/rejected_lines.csv', 'w') as f:
                 f.write(duplicates.to_csv(index=False, header=False))
 
@@ -47,15 +48,24 @@ def clean_data(df):
     df = df.drop_duplicates(subset=['categorie_id'])
     
     # Supprimer les lignes avec des valeurs manquantes dans les colonnes critiques
-    null_columns = df[['categorie_id', 'libelle']].isnull().any(axis=1)
+    df['libelle'] = df['libelle'].astype(str).str.strip()
+    df.loc[df["libelle"] == "", "libelle"] = pd.NA
+    null_columns = df[['categorie_id', 'libelle']].isnull()
+
     if null_columns.any():
+        lignes = df.loc[null_columns, ["categorie_id", "libelle", "updated_at"]].copy()
+        lignes["motif_rejet"] = 'LIBELLE VIDE'
+        lignes.to_csv("data/rejects/categories.csv", mode="a", index=False, header=False)
+
         print(f"Lignes avec des valeurs manquantes : {df[null_columns]}")
-        with open('data/rejected_lines.csv', 'a') as f:
+        with open('data/rejects/categories.csv', 'a') as f:
                 f.write(df[null_columns].to_csv(index=False, header=False))
 
     #suppeimr les lignes avec des valeurs manquantes dans les colonnes critiques
     df = df.dropna(subset=['categorie_id', 'libelle'])
 
+    #supprimer les lignes vides du df avant insertion
+    df = df[~null_columns]
     
     # Convertir les types de données si nécessaire
     df['categorie_id'] = df['categorie_id'].astype(int)
@@ -74,7 +84,6 @@ for index, row in df.iterrows():
         "INSERT INTO categories (" \
         "categorie_id, libelle, updated_at) VALUES (%s, %s, %s)",
         (row['categorie_id'], row['libelle'], row['updated_at']))
-        cur.execute ("ALTER TABLE categories ADD COLUMN date_traitement TIMESTAMP DEFAULT CURRENT_TIMESTAMP;")
         conn.commit()
     except psycopg2.IntegrityError as e:
         print(f"Erreur d'intégrité pour la catégorie {row['categorie_id']}: {e}")

@@ -4,4 +4,8 @@ version = "0.1.0"
 description = "Pipeline de traitements de donnees avec historisation des changements"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "dotenv>=0.9.9",
+    "pandas>=2.3.3",
+    "psycopg2-binary>=2.9.13",
+]
