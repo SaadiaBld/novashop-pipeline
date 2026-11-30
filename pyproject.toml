@@ -1,0 +1,7 @@
+[project]
+name = "novashop-pipeline"
+version = "0.1.0"
+description = "Pipeline de traitements de donnees avec historisation des changements"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
