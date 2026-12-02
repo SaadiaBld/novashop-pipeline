@@ -26,10 +26,12 @@ services:
       - "5433:5432"
     volumes:
       - postgres_olap_data:/var/lib/postgresql/data
+      - ./sql/olap/init_schemas.sql:/docker-entrypoint-initdb.d/01_init_schemas.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_OLAP_USER} -d ${DB_OLAP_NAME}"]
       interval: 5s
       timeout: 5s
       retries: 5
 volumes:
-  postgres_data:
+  postgres_oltp_data:
+  postgres_olap_data:

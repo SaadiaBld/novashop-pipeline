@@ -5,6 +5,8 @@ description = "Pipeline de traitements de donnees avec historisation des changem
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "dbt-core>=1.12.8",
+    "dbt-postgres>=1.11.0",
     "dotenv>=0.9.9",
     "pandas>=2.3.3",
     "psycopg2-binary>=2.9.13",

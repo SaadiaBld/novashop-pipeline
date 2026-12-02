@@ -104,6 +104,9 @@ cur.execute("""
     VALUES (%s, %s, %s, %s, %s)
 """, ("produits.csv", lot, len(produits), chargees, (len(rejected_prod) + rejetees_db)))
 conn.commit()
-
+print(f"Chargement du fichier produits.csv pour le lot {lot} terminé. "
+      f"Lignes lues: {len(produits)}, "
+      f"Lignes chargées: {chargees}, "
+      f"Lignes rejetées: {len(rejected_prod) + rejetees_db}")
 cur.close()
 conn.close()
