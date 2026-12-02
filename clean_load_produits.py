@@ -1,6 +1,12 @@
 import pandas as pd
 import psycopg2
 from db import conn, cur
+import os
+import sys
+
+lot = sys.argv[1] if len(sys.argv) > 1 else "lot1"
+
+os.makedirs(f'data/rejects/{lot}', exist_ok=True)
 
 def clean_produits(df):
     """Nettoyer les données produits brutes et rejeter les lignes non conformes"""
@@ -19,7 +25,7 @@ def clean_produits(df):
 
     mask_invalide = data["prix"].isna()
     rej = data.loc[mask_invalide].copy()
-    rej["motif_rejet"] = "prix manquant, illisible, negatif ou nul"
+    rej["motif_rejet"] = "prix manquant"
     rejected_parts.append(rej)
     data = data.loc[~mask_invalide].copy()
 
@@ -51,10 +57,11 @@ def clean_produits(df):
     rejected = pd.concat(rejected_parts)
     return data, rejected
 
-produits = pd.read_csv('data/lot1/produits.csv', dtype=str)
+produits = pd.read_csv(f'data/{lot}/produits.csv', dtype=str)
 cleaned_prod, rejected_prod = clean_produits(produits)
-rejected_prod.to_csv("data/rejects/produits.csv", index=False)
+rejected_prod.to_csv(f"data/rejects/{lot}/produits.csv", index=False)
 erreurs_db = [] #liste pour stocker les lignes rejetées pour cause d'erreur de bdd
+chargees, rejetees_db = 0, 0
 to_load = cleaned_prod.astype(object).where(cleaned_prod.notna(), None)
 
 for index, row in to_load.iterrows():
@@ -71,6 +78,8 @@ for index, row in to_load.iterrows():
         """, (int(row["produit_id"]), row["libelle"], int(row["categorie_id"]),
               row["prix"], row["updated_at"], row["date_traitement"]))
         conn.commit()
+        chargees += 1
+
     except (psycopg2.Error, ValueError) as e:
         print(f"Erreur de base de données pour le produit {row['produit_id']}: {e}")
         conn.rollback()
@@ -83,6 +92,18 @@ for index, row in to_load.iterrows():
             "date_traitement": row["date_traitement"],
             "motif_rejet": f"erreur base de données: {str(e).strip()}",
         })
+        rejetees_db += 1
+
+if erreurs_db:
+    pd.DataFrame(erreurs_db).reindex(columns=rejected_prod.columns).to_csv(
+        f"data/rejects/{lot}/produits.csv", mode="a", header=False, index=False
+    )
+
+cur.execute("""
+    INSERT INTO journal_chargement (fichier, lot, lignes_lues, lignes_chargees, lignes_rejetees)
+    VALUES (%s, %s, %s, %s, %s)
+""", ("produits.csv", lot, len(produits), chargees, (len(rejected_prod) + rejetees_db)))
+conn.commit()
 
 cur.close()
 conn.close()

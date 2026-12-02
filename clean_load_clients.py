@@ -3,8 +3,13 @@
 import pandas as pd
 import psycopg2
 from db import conn, cur
+import os
+import sys
 
-clients = pd.read_csv('data/lot1/clients.csv', dtype=str)
+lot = sys.argv[1] if len(sys.argv) > 1 else "lot1"
+
+os.makedirs(f'data/rejects/{lot}', exist_ok=True)
+clients = pd.read_csv(f'data/{lot}/clients.csv', dtype=str)
 
 EMAIL_REGEX = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
@@ -56,9 +61,10 @@ def clean_clients(df):
 
 #charger les clients nettoyés dans bdd
 cleaned_clients, rejected_clients = clean_clients(clients)
-rejected_clients.to_csv("data/rejects/clients.csv", index=False)
+rejected_clients.to_csv(f"data/rejects/{lot}/clients.csv", index=False)
 erreurs_db = [] #liste pour stocker les lignes rejetées pour cause d'erreur de bdd
 to_load = cleaned_clients.astype(object).where(cleaned_clients.notna(), None)
+chargees, rejetees_db = 0, 0
 
 for index, row in to_load.iterrows():
     try: 
@@ -78,7 +84,8 @@ for index, row in to_load.iterrows():
                 date_traitement = EXCLUDED.date_traitement
         """, (int(row['client_id']), row['nom'], row['prenom'], row['email'], row['telephone'], row['adresse'], row['ville'], row['code_postal'], row['date_naissance'], row['updated_at'], row['date_traitement']))
         conn.commit()
-        
+        chargees += 1
+
     except (psycopg2.Error, ValueError) as e: #on capture toute erreur de bdd
         print(f"Erreur de base de données pour le client {row['client_id']}: {e}")
         conn.rollback()
@@ -96,11 +103,21 @@ for index, row in to_load.iterrows():
             "date_traitement": row["date_traitement"],
             "motif_rejet": f"erreur base de données: {str(e).strip()}"
         })
+        rejetees_db += 1
+
+rejetees = len(rejected_clients) + rejetees_db
+
+cur.execute("""
+    INSERT INTO journal_chargement (fichier, lot, lignes_lues, lignes_chargees, lignes_rejetees)
+    VALUES (%s, %s, %s, %s, %s)
+""", ("clients.csv", lot, len(clients), chargees, rejetees))
+conn.commit()
 
 if erreurs_db:
     pd.DataFrame(erreurs_db).reindex(columns=rejected_clients.columns).to_csv(
-        "data/rejects/clients.csv", mode="a", header=False, index=False
+        f"data/rejects/{lot}/clients.csv", mode="a", header=False, index=False
     )
+print(f"clients: {len(clients)} lus, {chargees} chargés, {rejetees} rejetés")
 
 cur.close()
 conn.close()

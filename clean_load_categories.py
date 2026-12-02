@@ -1,37 +1,19 @@
 # script de chargement des données dans la bdd postgres OLTP
 
 import os
-import dotenv
 import pandas as pd
 import psycopg2
+from db import conn, cur
+import sys
 
-# Charger les variables d'environnement depuis le fichier .env
-dotenv.load_dotenv()
-host = os.getenv("DB_HOST")
-dbname = os.getenv("DB_NAME")
-user = os.getenv("DB_USER")
-password = os.getenv("DB_PASSWORD")
+lot = sys.argv[1] if len(sys.argv) > 1 else "lot1"
 
-conn = psycopg2.connect(f"host={host} dbname={dbname} user={user} password={password}")  #chaine de connexion à la bdd, ici on ouvre une connexion à la base de données PostgreSQL en utilisant les informations d'identification stockées dans les variables d'environnement.
-cur = conn.cursor() #curseur = objet qui permet d'envoyer des requetes sql et de recuperer des resultats. Il est créé à partir de la connexion à la base de données.
-
-#charger les fichiers sql pour créer les tables
-with open('sql/oltp/init_table.sql', 'r') as f:
-    sql = f.read()
-    cur.execute(sql)
-    conn.commit()
-
-
-# creer un fichier repertoriant les lignes rejectées avec les erreurs d'intégrité
-if not os.path.exists('data/rejects/categories.csv'):
-    os.makedirs('data/rejects', exist_ok=True)  #exist_ok=True permet de ne pas lever d'erreur FileExistsError si le répertoire existe déjà
-
-    with open('data/rejects/categories.csv', 'w', encoding='utf-8') as f: #cree le fichier categories.csv si il n'existe pas et ecrit l'entete du fichier
-            f.write('categorie_id,libelle,updated_at,motif_rejet\n')
+os.makedirs(f'data/rejects/{lot}', exist_ok=True)
 
 #charger les csv du lot 
-df = pd.read_csv('data/lot1/categories.csv', dtype=str, keep_default_na=False) #keep_default_na=False permet de ne pas convertir les valeurs vides en NaN, on garde les chaines vides pour pouvoir les rejeter ensuite
-
+categories = pd.read_csv(f'data/{lot}/categories.csv', dtype=str, keep_default_na=False) #keep_default_na=False permet de ne pas convertir les valeurs vides en NaN, on garde les chaines vides pour pouvoir les rejeter ensuite
+#nb lignes lues
+nb_categories = len(categories)
      
 def clean_categories(df):
     data = df.copy()
@@ -67,10 +49,14 @@ def clean_categories(df):
 
     return cleaned, rejected
 
-clean, rejected = clean_categories(df)
-rejected.to_csv("data/rejects/categories.csv", index=False)
+clean, rejected = clean_categories(categories)
+rejected.to_csv(f"data/rejects/{lot}/categories.csv", index=False)
+rejected_cleaning = len(rejected)
 
 erreurs_db = [] #liste pour stocker les lignes rejetées pour cause d'erreur de bdd
+
+# init compteur pour table journal
+chargees, rejetees_db = 0, 0
 
 for index, row in clean.iterrows():
     updated_at = None if pd.isna(row['updated_at']) else row['updated_at']
@@ -83,22 +69,40 @@ for index, row in clean.iterrows():
             updated_at = EXCLUDED.updated_at
         """, (int(row['categorie_id']), row['libelle'], updated_at))
         conn.commit()
-        
-    except psycopg2.Error as e: #on capture toute erreur de bdd
+        chargees += 1
+
+    except (psycopg2.Error, ValueError) as e: #on capture toute erreur de bdd et erreur de conversion de type 
         print(f"Erreur de base de données pour la catégorie {row['categorie_id']}: {e}")
         conn.rollback()
         erreurs_db.append({
             "categorie_id": row["categorie_id"],
             "libelle": row["libelle"],
             "updated_at": row["updated_at"],
-            "motif_rejet": f"erreur base de données: {e.pgerror.strip()}"
+            "motif_rejet": f"erreur base de données: {str(e).strip()}"
         })
+        rejetees_db += 1
 
+#total lignes rejetées
+rejetees = rejected_cleaning + rejetees_db
+
+#rejets de bdd écrits dans le fichier de rejets
 if erreurs_db:
-    pd.DataFrame(erreurs_db).to_csv(
-        "data/rejects/categories.csv", mode="a", header=False, index=False
+    pd.DataFrame(erreurs_db).reindex(columns=rejected.columns).to_csv(
+        f"data/rejects/{lot}/categories.csv", mode="a", header=False, index=False
     )
 
+#journaliser les erreurs dans la table journal_chargement
+cur.execute("""
+    INSERT INTO journal_chargement (fichier, lot, lignes_lues, lignes_chargees, lignes_rejetees)
+    VALUES (%s, %s, %s, %s, %s)
+""", ("categories.csv", lot, nb_categories, chargees, rejetees))
+conn.commit()
+
+
+
+
+print(f"categories: {nb_categories} lues, {chargees} chargées , " 
+      f"{rejetees} rejetées")
 cur.close()
 conn.close()
 

@@ -39,4 +39,14 @@ CREATE TABLE IF NOT EXISTS ventes (
     montant NUMERIC(10, 2),
     date_traitement TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS journal_chargement (
+    id SERIAL PRIMARY KEY,
+    fichier TEXT,
+    lot TEXT,
+    date_traitement TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    lignes_lues INT,
+    lignes_chargees INT,
+    lignes_rejetees INT
+);
 END;
