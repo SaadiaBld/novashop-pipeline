@@ -1,6 +1,6 @@
 
 services:
-  db:
+  db-oltp:
     image: postgres:16
     environment:
       POSTGRES_DB: ${DB_NAME}
@@ -9,12 +9,27 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_oltp_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
+  db-olap:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${DB_OLAP_NAME}
+      POSTGRES_USER: ${DB_OLAP_USER}
+      POSTGRES_PASSWORD: ${DB_OLAP_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_olap_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_OLAP_USER} -d ${DB_OLAP_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 volumes:
   postgres_data:
