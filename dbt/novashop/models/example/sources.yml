@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: staging  # Source system name
+    database: novashop_olap_db     # Optional: database where source is stored
+    schema: staging  # Schema containing the source tables
+    tables:
+      - name: categories  # Table name as it exists in the database
+      - name: clients
+      - name: produits
+      - name: ventes

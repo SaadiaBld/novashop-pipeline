@@ -84,3 +84,38 @@ Une base PostgreSQL avec les quatre tables : clients, categ# Transformations att
 
 - Écrire chaque ligne rejetée à part avec son motif et l’inclure dans `lignes_rejetees` du journal.
 - Un doublon ou une valeur manquante ne doit jamais faire échouer le chargement.
+
+
+5. L’entrepôt (OLAP)
+Schéma en flocon : une table de faits fct_ventes (une ligne = une vente), reliée aux dimensions dim_client,
+dim_produit et dim_date. La catégorie est détachée dans dim_categorie, rattachée à dim_produit.
+Variations des dimensions.
+DimensionType de variationPourquoi
+dim_produittype 2on garde l’ancien prix et l’ancienne catégorie
+dim_client
+type 2 (nouvelle ligne par version)
+dim_categorie type 1 (écrasement)
+dim_date
+aucune
+on garde l’ancienne adresse d’un client qui déménage
+un libellé corrigé remplace l’ancien, pas besoin d’historique
+calendrier fixe
+6. Transformations attendues dans l’ETL 2 (OLTP vers
+OLAP)
+Objet OLAP
+snap_clients
+Source
+clients
+Transformation attendue
+snapshot dbt, stratégie check sur les colonnes métier (adresse, ville, etc., sans
+date_traitement), clé client_id : dbt compare les valeurs et crée une version
+seulement si quelque chose a changéObjet OLAPSourceTransformation attendue
+dim_clientsnap_clientsdim_produitUne ligne par version du client, avec sa date de début, sa date de fin, un indicateur
+de version courante et un identifiant propre a chaque version (client_sk)
+snap_produits même logique identifiant de version produit_sk
+snap_produits produits
+même principe, clé produit_id : un changement de prix ou de catégorie crée une
+version
+dim_categorie categoriesdim_datecalculéecopie simple, sans historique
+fct_ventesventesdate_id calculé depuis date_vente ; chaque vente est reliée à la version courante
+et du produit ; insertion incrémentale
