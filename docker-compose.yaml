@@ -10,6 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_oltp_data:/var/lib/postgresql/data
+      - ./sql/oltp/02_roles.sql:/docker-entrypoint-initdb.d/02_roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
@@ -27,6 +28,7 @@ services:
     volumes:
       - postgres_olap_data:/var/lib/postgresql/data
       - ./sql/olap/init_schemas.sql:/docker-entrypoint-initdb.d/01_init_schemas.sql:ro
+      - ./sql/olap/02_roles.sql:/docker-entrypoint-initdb.d/02_roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_OLAP_USER} -d ${DB_OLAP_NAME}"]
       interval: 5s

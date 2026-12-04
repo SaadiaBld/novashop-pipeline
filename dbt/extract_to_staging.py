@@ -94,6 +94,8 @@ def main():
     conn_olap = connect_olap()
     try:
         with conn_oltp.cursor() as cur_oltp, conn_olap.cursor() as cur_olap:
+            cur_oltp.execute("SET ROLE engineer")
+            cur_olap.execute("SET ROLE engineer")
 
             for table_name, columns in tables_oltp.items():
                 create_staging_tables(cur_olap, table_name, columns)

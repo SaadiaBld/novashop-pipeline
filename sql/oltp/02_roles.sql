@@ -1,0 +1,50 @@
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'engineer') THEN
+        CREATE ROLE engineer
+            NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+    ELSE
+        ALTER ROLE engineer
+            NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+    END IF;
+END
+$$;
+
+DO $$
+BEGIN
+    EXECUTE format(
+        'REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC',
+        current_database()
+    );
+    EXECUTE format(
+        'GRANT CONNECT, CREATE, TEMP ON DATABASE %I TO engineer',
+        current_database()
+    );
+    EXECUTE format(
+        'ALTER DATABASE %I OWNER TO engineer',
+        current_database()
+    );
+END
+$$;
+
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO engineer;
+GRANT USAGE, CREATE ON SCHEMA public TO engineer;
+
+ALTER TABLE IF EXISTS categories OWNER TO engineer;
+ALTER TABLE IF EXISTS clients OWNER TO engineer;
+ALTER TABLE IF EXISTS produits OWNER TO engineer;
+ALTER TABLE IF EXISTS ventes OWNER TO engineer;
+ALTER TABLE IF EXISTS journal_chargement OWNER TO engineer;
+ALTER SEQUENCE IF EXISTS journal_chargement_id_seq OWNER TO engineer;
+
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO engineer;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO engineer;
+GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO engineer;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE engineer IN SCHEMA public
+    GRANT ALL PRIVILEGES ON TABLES TO engineer;
+ALTER DEFAULT PRIVILEGES FOR ROLE engineer IN SCHEMA public
+    GRANT ALL PRIVILEGES ON SEQUENCES TO engineer;
+ALTER DEFAULT PRIVILEGES FOR ROLE engineer IN SCHEMA public
+    GRANT ALL PRIVILEGES ON FUNCTIONS TO engineer;

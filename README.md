@@ -119,3 +119,30 @@ version
 dim_categorie categoriesdim_datecalculéecopie simple, sans historique
 fct_ventesventesdate_id calculé depuis date_vente ; chaque vente est reliée à la version courante
 et du produit ; insertion incrémentale
+
+Les modèles dbt des dimensions et de la table de faits sont dans `dbt/novashop/models/marts/`.
+Le calendrier `dim_date` couvre actuellement la période du 1er janvier 2024 au 31 décembre 2030.
+Après le chargement OLTP et la copie vers staging, construisez les snapshots, les modèles et leurs tests avec :
+
+```bash
+uv run dbt build --project-dir dbt/novashop --profiles-dir ~/.dbt --select +fct_ventes
+```
+
+### Accès PostgreSQL
+
+Les scripts `sql/oltp/02_roles.sql` et `sql/olap/02_roles.sql` créent les rôles
+de groupe `engineer` et `analyst` et sont montés comme scripts d'initialisation
+Docker. `engineer` est créé sur les deux bases ; `analyst` uniquement sur l'OLAP.
+Le compte connecté pour lancer les traitements doit être membre du rôle
+`engineer`. Ajoutez les comptes nominatifs après le démarrage, par exemple :
+
+```sql
+CREATE ROLE prenom_nom LOGIN INHERIT;
+GRANT engineer TO prenom_nom;
+```
+
+Sur l'OLAP, rattachez de la même façon les comptes analystes au rôle `analyst`.
+Définissez leur mot de passe avec `\password prenom_nom` dans `psql` afin de ne
+pas l'inscrire dans un script. Les scripts Docker ne sont exécutés qu'à la
+création des volumes ; pour des volumes déjà initialisés, exécutez les scripts
+avec un compte administrateur sur chaque instance PostgreSQL.
